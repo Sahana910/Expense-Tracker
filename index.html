@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Expense Tracker (50-30-20)</title>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#f4f6f8; --card:#ffffff; --muted:#64748b;
+      --needs:#4F81BD; --wants:#FFCE66; --savings:#C6EFCE;
+      --accent:#2563eb;
+    }
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Arial;margin:0;background:var(--bg);color:#0f172a}
+    .container{max-width:1100px;margin:24px auto;padding:18px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .nav button{margin-left:6px;padding:8px 10px;border-radius:8px;border:1px solid rgba(15,23,42,0.06);background:#fff;cursor:pointer}
+    .nav button.active{background:var(--accent);color:#fff;border:none}
+    .grid{display:grid;gap:14px}
+    .cols-3{grid-template-columns:2fr 1fr}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 4px 14px rgba(15,23,42,0.04)}
+    .small{font-size:13px;color:var(--muted)}
+    .muted{color:var(--muted)}
+    input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #e6eef8;font-size:14px}
+    .row{display:flex;gap:8px}
+    .row > *{flex:1}
+    .btn{padding:8px 12px;border-radius:8px;border:none;cursor:pointer}
+    .btn.primary{background:var(--accent);color:#fff}
+    .stats{display:flex;gap:8px;flex-wrap:wrap}
+    .stat{flex:1;min-width:160px;padding:10px;border-radius:10px;background:linear-gradient(180deg,#fff,#fbfdff)}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;text-align:left;border-bottom:1px solid #eef2f7;font-size:14px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .flex-col{display:flex;flex-direction:column;gap:8px}
+    .center{display:flex;align-items:center;gap:8px}
+    .muted-button{background:#f1f5f9;border:1px solid #e2e8f0;padding:6px 8px;border-radius:8px}
+    .danger{background:#fee2e2;color:#991b1b}
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+    @media (max-width:900px){.cols-3{grid-template-columns:1fr}.stats{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Expense Tracker — 50 / 30 / 20</h1>
+      <nav class="nav">
+        <button id="nav-dashboard" class="active">Dashboard</button>
+        <button id="nav-add">Add Expense</button>
+        <button id="nav-monthly">Monthly</button>
+        <button id="nav-yearly">Yearly</button>
+      </nav>
+    </header>
+
+    <main id="main">
+      <!-- Dashboard -->
+      <section id="view-dashboard">
+        <div class="grid cols-3">
+          <div>
+            <div class="card">
+              <h3 class="small">Income & 50-30-20</h3>
+              <div style="display:flex;gap:10px;margin-top:8px;align-items:center">
+                <input id="income-input" type="number" placeholder="Enter monthly salary (e.g. 50000)" />
+                <button id="save-income" class="btn primary">Save</button>
+                <button id="backup-btn" class="muted-button">Backup JSON</button>
+                <input id="restore-file" type="file" accept="application/json" style="display:none" />
+                <button id="restore-btn" class="muted-button">Restore</button>
+              </div>
+              <div style="margin-top:12px" class="small muted">
+                <div>Current salary: <strong id="salary-display">₹0</strong></div>
+                <div style="display:flex;gap:8px;margin-top:8px">
+                  <div style="flex:1">
+                    <div class="small">Needs (50%)</div>
+                    <div id="split-needs" style="font-weight:600">₹0</div>
+                  </div>
+                  <div style="flex:1">
+                    <div class="small">Wants (30%)</div>
+                    <div id="split-wants" style="font-weight:600">₹0</div>
+                  </div>
+                  <div style="flex:1">
+                    <div class="small">Savings (20%)</div>
+                    <div id="split-savings" style="font-weight:600">₹0</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px" class="card">
+              <h3 class="small">Main Dashboard</h3>
+              <div class="stats" style="margin-top:10px">
+                <div class="stat">
+                  <div class="small">Monthly Income</div>
+                  <div id="stat-income" style="font-weight:700;font-size:18px">₹0</div>
+                </div>
+                <div class="stat">
+                  <div class="small">This Month's Spending</div>
+                  <div id="stat-monthly" style="font-weight:700;font-size:18px">₹0</div>
+                </div>
+                <div class="stat">
+                  <div class="small">This Year's Spending</div>
+                  <div id="stat-yearly" style="font-weight:700;font-size:18px">₹0</div>
+                </div>
+                <div class="stat">
+                  <div class="small">Remaining This Month</div>
+                  <div id="stat-remaining" style="font-weight:700;font-size:18px">₹0</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px" class="card">
+              <div style="display:flex;gap:10px;align-items:center;justify-content:space-between">
+                <h3 class="small">Charts</h3>
+                <div class="small muted">Category & Monthly</div>
+              </div>
+              <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+                <div style="flex:1;min-width:280px">
+                  <canvas id="pieChart"></canvas>
+                </div>
+                <div style="flex:2;min-width:320px">
+                  <canvas id="barChart"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside>
+            <div class="card">
+              <h3 class="small">Quick Add</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                <button class="muted-button" data-qname="Groceries" data-qcat="Needs">Groceries</button>
+                <button class="muted-button" data-qname="Fuel" data-qcat="Needs">Fuel</button>
+                <button class="muted-button" data-qname="Eating Out" data-qcat="Wants">Eating Out</button>
+                <button class="muted-button" data-qname="Badminton" data-qcat="Wants">Badminton</button>
+              </div>
+            </div>
+
+            <div style="margin-top:12px" class="card">
+              <h3 class="small">Recent</h3>
+              <div id="recent-list" style="margin-top:8px"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Add Expense -->
+      <section id="view-add" style="display:none">
+        <div class="card">
+          <h3 class="small">Add Expense</h3>
+          <form id="expense-form" style="margin-top:10px">
+            <div class="row">
+              <input id="exp-date" type="date" required />
+              <select id="exp-category">
+                <option>Needs</option>
+                <option>Wants</option>
+                <option>Savings</option>
+              </select>
+              <input id="exp-subcat" placeholder="Subcategory (e.g. Groceries)" />
+            </div>
+            <div class="row" style="margin-top:8px">
+              <input id="exp-amount" type="number" placeholder="Amount" required />
+              <input id="exp-notes" placeholder="Notes (optional)" />
+            </div>
+            <div style="margin-top:8px;display:flex;gap:8px">
+              <button class="btn primary" type="submit">Add</button>
+              <button class="btn" type="button" id="reset-exp">Reset</button>
+              <button class="btn muted-button" type="button" id="open-dashboard">Back</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Monthly -->
+      <section id="view-monthly" style="display:none">
+        <div class="card">
+          <div class="controls">
+            <label class="small">Year:</label>
+            <select id="filter-year"></select>
+            <label class="small">Month:</label>
+            <select id="filter-month"></select>
+            <button class="muted-button" id="export-csv">Export CSV</button>
+          </div>
+
+          <div style="margin-top:12px">
+            <h3 class="small">Monthly Summary</h3>
+            <div id="monthly-total" style="font-weight:700;margin-top:6px">₹0</div>
+            <div style="margin-top:12px">
+              <table id="monthly-table">
+                <thead><tr><th>Date</th><th>Category</th><th>Subcategory</th><th>Amount</th><th>Notes</th><th></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Yearly -->
+      <section id="view-yearly" style="display:none">
+        <div class="card">
+          <div class="controls">
+            <label class="small">Year:</label>
+            <select id="yearly-year"></select>
+            <button class="muted-button" id="export-yearly-csv">Export CSV</button>
+          </div>
+
+          <div style="margin-top:12px">
+            <h3 class="small">Yearly Summary</h3>
+            <div id="yearly-total" style="font-weight:700;margin-top:6px">₹0</div>
+            <div style="margin-top:12px">
+              <table id="yearly-table">
+                <thead><tr><th>Month</th><th>Total</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      Local-only data (stored in your browser). Use Backup to save a JSON copy. Want sync across devices? I can help add Firebase.
+    </footer>
+  </div>
+
+  <script>
+  (function(){
+    // Keys
+    const LS_INCOME = 'exp_income_v1';
+    const LS_EXPENSES = 'exp_expenses_v1';
+
+    // State
+    let income = loadJSON(LS_INCOME) || { salary: 0 };
+    let expenses = loadJSON(LS_EXPENSES) || [];
+
+    // Page elements
+    const nav = {
+      dashboard: document.getElementById('nav-dashboard'),
+      add: document.getElementById('nav-add'),
+      monthly: document.getElementById('nav-monthly'),
+      yearly: document.getElementById('nav-yearly'),
+    };
+    const views = {
+      dashboard: document.getElementById('view-dashboard'),
+      add: document.getElementById('view-add'),
+      monthly: document.getElementById('view-monthly'),
+      yearly: document.getElementById('view-yearly')
+    };
+
+    // Income elements
+    const incomeInput = document.getElementById('income-input');
+    const saveIncomeBtn = document.getElementById('save-income');
+    const salaryDisplay = document.getElementById('salary-display');
+    const splitNeeds = document.getElementById('split-needs');
+    const splitWants = document.getElementById('split-wants');
+    const splitSavings = document.getElementById('split-savings');
+
+    // Stats
+    const statIncome = document.getElementById('stat-income');
+    const statMonthly = document.getElementById('stat-monthly');
+    const statYearly = document.getElementById('stat-yearly');
+    const statRemaining = document.getElementById('stat-remaining');
+
+    // Charts
+    let pieChart, barChart;
+    const pieCtx = document.getElementById('pieChart').getContext('2d');
+    const barCtx = document.getElementById('barChart').getContext('2d');
+
+    // Quick add / recent
+    const recentList = document.getElementById('recent-list');
+
+    // Expense form
+    const expenseForm = document.getElementById('expense-form');
+    const expDate = document.getElementById('exp-date');
+    const expCategory = document.getElementById('exp-category');
+    const expSubcat = document.getElementById('exp-subcat');
+    const expAmount = document.getElementById('exp-amount');
+    const expNotes = document.getElementById('exp-notes');
+    const resetExp = document.getElementById('reset-exp');
+    const openDashboard = document.getElementById('open-dashboard');
+
+    // Monthly/Yearly selectors & tables
+    const filterMonth = document.getElementById('filter-month');
+    const filterYear = document.getElementById('filter-year');
+    const monthlyTableBody = document.querySelector('#monthly-table tbody');
+    const monthlyTotal = document.getElementById('monthly-total');
+
+    const yearlyYear = document.getElementById('yearly-year');
+    const yearlyTableBody = document.querySelector('#yearly-table tbody');
+    const yearlyTotal = document.getElementById('yearly-total');
+
+    // Backup / restore
+    const backupBtn = document.getElementById('backup-btn');
+    const restoreBtn = document.getElementById('restore-btn');
+    const restoreFile = document.getElementById('restore-file');
+
+    // Export CSV
+    const exportCSVBtn = document.getElementById('export-csv');
+    const exportYearlyCSVBtn = document.getElementById('export-yearly-csv');
+
+    // Quick add buttons
+    document.querySelectorAll('[data-qname]').forEach(b=>{
+      b.addEventListener('click',()=> {
+        addExpense({
+          date: new Date().toISOString(),
+          category: b.dataset.qcat,
+          subcategory: b.dataset.qname,
+          amount: 100,
+          notes:'quick-add'
+        });
+      });
+    });
+
+    // Init
+    setUpNav();
+    renderAll();
+    initCharts();
+    populateSelectors();
+
+    // NAV
+    Object.entries(nav).forEach(([k,el])=>{
+      el.addEventListener('click',()=>{
+        switchView(k);
+      });
+    });
+
+    function switchView(key){
+      // highlight
+      Object.values(nav).forEach(b=>b.classList.remove('active'));
+      nav[key].classList.add('active');
+      // hide/show
+      Object.values(views).forEach(v=>v.style.display='none');
+      views[key].style.display='block';
+      if (key === 'monthly') populateMonthlyView();
+      if (key === 'yearly') populateYearlyView();
+    }
+
+    // Save income
+    saveIncomeBtn.addEventListener('click',()=>{
+      const val = Number(incomeInput.value || 0);
+      income.salary = val;
+      saveJSON(LS_INCOME, income);
+      renderAll();
+      incomeInput.value = '';
+    });
+
+    // Backup / Restore
+    backupBtn.addEventListener('click',()=>{
+      const payload = { income, expenses, exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'expense-backup.json'; a.click();
+      URL.revokeObjectURL(url);
+    });
+    restoreBtn.addEventListener('click',()=> restoreFile.click());
+    restoreFile.addEventListener('change', (e)=>{
+      const f = e.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = ()=> {
+        try {
+          const obj = JSON.parse(r.result);
+          if (obj.income && obj.expenses) {
+            income = obj.income;
+            expenses = obj.expenses;
+            saveJSON(LS_INCOME, income);
+            saveJSON(LS_EXPENSES, expenses);
+            renderAll();
+            alert('Restore successful');
+          } else {
+            alert('Invalid backup file');
+          }
+        } catch(err) { alert('Error reading file'); }
+      };
+      r.readAsText(f);
+    });
+
+    // Expense form submit
+    expenseForm.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const payload = {
+        date: new Date(expDate.value).toISOString(),
+        category: expCategory.value,
+        subcategory: expSubcat.value || '',
+        amount: Number(expAmount.value) || 0,
+        notes: expNotes.value || ''
+      };
+      addExpense(payload);
+      expenseForm.reset();
+      expDate.value = (new Date()).toISOString().slice(0,10);
+      switchView('dashboard');
+    });
+
+    resetExp.addEventListener('click', ()=> expenseForm.reset());
+    openDashboard.addEventListener('click', ()=> switchView('dashboard'));
+
+    // Export CSV functions
+    exportCSVBtn.addEventListener('click', ()=> {
+      const y = Number(filterYear.value);
+      const m = Number(filterMonth.value);
+      const rows = expenses.filter(e=>{
+        const d = new Date(e.date);
+        return d.getFullYear() === y && d.getMonth() === m;
+      });
+      const csv = toCSV(rows);
+      downloadFile(csv, `expenses_${y}_${m+1}.csv`);
+    });
+
+    exportYearlyCSVBtn.addEventListener('click', ()=> {
+      const y = Number(yearlyYear.value);
+      const rows = expenses.filter(e=> new Date(e.date).getFullYear() === y);
+      const csv = toCSV(rows);
+      downloadFile(csv, `expenses_${y}.csv`);
+    });
+
+    // Utilities
+    function loadJSON(key){
+      try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch(e){ return null; }
+    }
+    function saveJSON(key,val){ localStorage.setItem(key, JSON.stringify(val)); }
+    function formatINR(n){ return (typeof n !== 'number' ? Number(n) : n).toLocaleString('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}); }
+    function uid(){ return 'id-'+Math.random().toString(36).slice(2,9); }
+
+    // Expenses CRUD
+    function addExpense(payload){
+      const entry = Object.assign({ id: uid() }, payload);
+      expenses.unshift(entry);
+      saveJSON(LS_EXPENSES, expenses);
+      renderAll();
+    }
+    function editExpense(id, patch){
+      expenses = expenses.map(e => e.id === id ? Object.assign({}, e, patch) : e);
+      saveJSON(LS_EXPENSES, expenses);
+      renderAll();
+    }
+    function deleteExpense(id){
+      if (!confirm('Delete this expense?')) return;
+      expenses = expenses.filter(e => e.id !== id);
+      saveJSON(LS_EXPENSES, expenses);
+      renderAll();
+    }
+
+    // Render everything
+    function renderAll(){
+      // UI values
+      salaryDisplay.textContent = formatINR(Number(income.salary || 0));
+      const s = splitCalc();
+      splitNeeds.textContent = formatINR(s.needs);
+      splitWants.textContent = formatINR(s.wants);
+      splitSavings.textContent = formatINR(s.savings);
+
+      // Stats
+      const now = new Date();
+      const currentMonth = now.getMonth();
+      const currentYear = now.getFullYear();
+      const monthly = totalExpenses({ month: currentMonth, year: currentYear });
+      const yearly = totalExpenses({ year: currentYear });
+      statIncome.textContent = formatINR(Number(income.salary || 0));
+      statMonthly.textContent = formatINR(monthly);
+      statYearly.textContent = formatINR(yearly);
+      statRemaining.textContent = formatINR((Number(income.salary)||0) - monthly);
+
+      // Recent
+      renderRecent();
+
+      // Charts
+      updateCharts();
+
+      // Monthly & Yearly views data if visible
+      populateSelectors();
+      if (views.monthly.style.display !== 'none') populateMonthlyView();
+      if (views.yearly.style.display !== 'none') populateYearlyView();
+    }
+
+    function splitCalc(){
+      const sal = Number(income.salary)||0;
+      // careful arithmetic (digit by digit style not needed here but we calculate reliably)
+      const needs = Math.round(sal * 0.5);
+      const wants = Math.round(sal * 0.3);
+      const savings = Math.round(sal * 0.2);
+      return { needs, wants, savings };
+    }
+
+    function totalExpenses(filter = {}){
+      const { month, year, category } = filter;
+      return expenses.reduce((acc,ex)=>{
+        const d = new Date(ex.date);
+        if (typeof month === 'number' && d.getMonth() !== month) return acc;
+        if (year && d.getFullYear() !== Number(year)) return acc;
+        if (category && ex.category !== category) return acc;
+        return acc + Number(ex.amount || 0);
+      },0);
+    }
+
+    // Recent list
+    function renderRecent(){
+      recentList.innerHTML = '';
+      const list = expenses.slice(0,6);
+      if (list.length === 0){ recentList.innerHTML = '<div class="muted small">No recent expenses</div>'; return; }
+      list.forEach(e=>{
+        const d = new Date(e.date);
+        const el = document.createElement('div');
+        el.style.padding='6px 0';
+        el.innerHTML = `<div style="display:flex;justify-content:space-between"><div><strong>${e.subcategory || e.category}</strong><div class="small muted">${d.toLocaleDateString()}</div></div><div style="text-align:right">${formatINR(e.amount)}<div class="small muted">${e.category}</div></div></div>`;
+        recentList.appendChild(el);
+      });
+    }
+
+    // Populate month & year selects
+    function populateSelectors(){
+      // months
+      filterMonth.innerHTML = '';
+      const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      monthNames.forEach((m,idx)=> {
+        const opt = document.createElement('option'); opt.value = idx; opt.textContent = m;
+        filterMonth.appendChild(opt);
+      });
+
+      // years from expenses + current
+      const years = new Set(expenses.map(e=> new Date(e.date).getFullYear()));
+      years.add(new Date().getFullYear());
+      const sortedYears = Array.from(years).sort((a,b)=>b-a);
+      filterYear.innerHTML = '';
+      yearlyYear.innerHTML = '';
+      sortedYears.forEach(y=>{
+        const o1=document.createElement('option'); o1.value=y; o1.textContent=y; filterYear.appendChild(o1);
+        const o2=document.createElement('option'); o2.value=y; o2.textContent=y; yearlyYear.appendChild(o2);
+      });
+
+      // set default selects to current
+      const now=new Date();
+      filterMonth.value = now.getMonth();
+      filterYear.value = now.getFullYear();
+      yearlyYear.value = now.getFullYear();
+    }
+
+    // MONTHLY view
+    function populateMonthlyView(){
+      const y = Number(filterYear.value);
+      const m = Number(filterMonth.value);
+      const rows = expenses.filter(e=>{
+        const d=new Date(e.date);
+        return d.getFullYear()===y && d.getMonth()===m;
+      });
+      monthlyTableBody.innerHTML = '';
+      rows.forEach(r=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${new Date(r.date).toLocaleDateString()}</td><td>${r.category}</td><td>${r.subcategory || ''}</td><td>${formatINR(r.amount)}</td><td>${r.notes || ''}</td><td><button data-id="${r.id}" class="muted-button">Edit</button> <button data-id="${r.id}" class="muted-button danger">Delete</button></td>`;
+        monthlyTableBody.appendChild(tr);
+      });
+      monthlyTotal.textContent = formatINR(totalExpenses({ month: m, year: y }));
+
+      // attach edit/delete
+      monthlyTableBody.querySelectorAll('button').forEach(btn=>{
+        btn.addEventListener('click',(ev)=>{
+          const id = btn.getAttribute('data-id');
+          if (btn.textContent.trim() === 'Delete'){ deleteExpense(id); }
+          else { openEditModal(id); }
+        });
+      });
+    }
+
+    // YEARLY view
+    function populateYearlyView(){
+      const y = Number(yearlyYear.value);
+      const months = Array.from({length:12},(_,i)=>i);
+      yearlyTableBody.innerHTML = '';
+      let yearTotal = 0;
+      months.forEach(m=>{
+        const sum = totalExpenses({ month: m, year: y });
+        yearTotal += sum;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m]}</td><td>${formatINR(sum)}</td>`;
+        yearlyTableBody.appendChild(tr);
+      });
+      yearlyTotal.textContent = formatINR(yearTotal);
+    }
+
+    // Edit modal (simple prompt edit for amount)
+    function openEditModal(id){
+      const ex = expenses.find(e=>e.id===id);
+      if (!ex) return;
+      const newAmt = prompt('Edit amount', String(ex.amount));
+      if (newAmt !== null){
+        editExpense(id, { amount: Number(newAmt) });
+      }
+    }
+
+    // Charts init & update
+    function initCharts(){
+      pieChart = new Chart(pieCtx, {
+        type: 'pie',
+        data: { labels: ['Needs','Wants','Savings'], datasets:[{data:[0,0,0], backgroundColor:['#4F81BD','#FFCE66','#C6EFCE']}] },
+        options: { responsive:true, plugins:{legend:{position:'bottom'}}}
+      });
+
+      barChart = new Chart(barCtx, {
+        type: 'bar',
+        data: { labels: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], datasets:[{label:'Monthly Spend', data: Array(12).fill(0), backgroundColor:'#8884d8'}] },
+        options: { responsive:true, scales:{y:{beginAtZero:true}} }
+      });
+      updateCharts();
+    }
+
+    function updateCharts(){
+      // pie - category totals for current month/year selectors
+      const y = Number(filterYear.value) || (new Date()).getFullYear();
+      const m = Number(filterMonth.value) || (new Date()).getMonth();
+      const catVals = ['Needs','Wants','Savings'].map(c => totalExpenses({ month: m, year: y, category: c }));
+      pieChart.data.datasets[0].data = catVals;
+      pieChart.update();
+
+      // bar - months of selected year (yearly selector)
+      const selectedYear = Number(yearlyYear.value) || (new Date()).getFullYear();
+      const arr = Array(12).fill(0);
+      expenses.forEach(e=>{
+        const d = new Date(e.date);
+        if (d.getFullYear() === selectedYear) arr[d.getMonth()] += Number(e.amount||0);
+      });
+      barChart.data.datasets[0].data = arr;
+      barChart.update();
+    }
+
+    // CSV export helper
+    function toCSV(rows){
+      const header = ['date,category,subcategory,amount,notes'];
+      const lines = rows.map(r => {
+        const date = new Date(r.date).toISOString();
+        const safe = v => String(v || '').replace(/"/g,'""');
+        return `"${date}","${safe(r.category)}","${safe(r.subcategory)}","${safe(r.amount)}","${safe(r.notes)}"`;
+      });
+      return header.concat(lines).join('\n');
+    }
+    function downloadFile(content, filename){
+      const blob = new Blob([content], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Helpers: ensure selectors update charts when changed
+    filterMonth.addEventListener('change', ()=> { renderAll(); });
+    filterYear.addEventListener('change', ()=> { renderAll(); });
+    yearlyYear.addEventListener('change', ()=> { renderAll(); });
+
+    // Simple function to set up nav initial listeners
+    function setUpNav(){
+      // set default date in add form
+      expDate.value = (new Date()).toISOString().slice(0,10);
+    }
+
+    // Public: allow adding when using quick add
+    function addExpensePublic(obj){
+      addExpense(obj);
+    }
+
+    // Expose for debug
+    window._app = { addExpense: addExpensePublic, get expenses(){return expenses}, get income(){return income} };
+  })();
+  </script>
+</body>
+</html>
